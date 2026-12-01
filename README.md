@@ -36,6 +36,7 @@ O foco está no que costuma quebrar num sistema desses em uso real: **duplo cliq
 | **Produtos** | Código único, preço, estoque atual e mínimo. Produto com histórico é desativado em vez de apagado. |
 | **Estoque** | Entradas e saídas com validação de saldo, histórico de movimentações com o usuário responsável e alerta de estoque baixo. |
 | **Vendas e pedidos** | Pedido com cliente opcional, itens, subtotal e total calculados, finalização com baixa automática de estoque e cancelamento. |
+| **Contas a pagar** | Faturas de fornecedores com CNPJ validado pelos dígitos verificadores, valor e vencimento; a mesma nota do mesmo fornecedor só entra uma vez (índice único, inclusive com lançamentos simultâneos). Baixa como paga e cancelamento (só `ADMIN`). É a tela usada pelo robô de conciliação RPA. |
 | **Dashboard** | Clientes, produtos, pedidos abertos, vendas finalizadas, cancelamentos, faturamento, estoque baixo e últimas vendas. |
 | **Controle de acesso** | Cadastro de usuários, exclusão e reativação de clientes e produtos são exclusivos do `ADMIN`. A conta de demonstração é protegida contra alterações. |
 | **Interface responsiva** | Menu lateral que vira gaveta no celular. |
@@ -141,7 +142,7 @@ backend/
 └── Dockerfile
 frontend/
 ├── src/
-│   ├── pages/            # Clientes, Produtos, Estoque, Vendas
+│   ├── pages/            # Clientes, Produtos, Estoque, Vendas, Contas a Pagar
 │   ├── api.ts            # cliente HTTP e geração de Idempotency-Key
 │   └── App.tsx           # login, menu e dashboard
 └── Dockerfile            # build com Node, servido por Nginx

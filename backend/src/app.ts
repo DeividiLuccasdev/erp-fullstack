@@ -5,6 +5,7 @@ import pedidosRoutes from "./routes/pedidos.routes.ts";
 import dashboardRoutes from "./routes/dashboard.routes.ts";
 import usuariosRoutes from "./routes/usuarios.routes.ts";
 import authRoutes from "./routes/auth.routes.ts";
+import contasPagarRoutes from "./routes/contasPagar.routes.ts";
 
 import express from "express";
 import cors from "cors";
@@ -20,6 +21,7 @@ app.use("/api/produtos", produtosRoutes);
 app.use("/api/estoque", estoqueRoutes);
 app.use("/api/pedidos", pedidosRoutes);
 app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/contas-pagar", contasPagarRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api", usuariosRoutes);
 
