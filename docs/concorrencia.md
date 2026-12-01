@@ -19,6 +19,15 @@ Em `POST /api/pedidos/:id/finalizar`, dentro de uma transação:
 
 Código: `backend/src/routes/pedidos.routes.ts`.
 
+## Contas a pagar
+
+- **Lançamento:** o índice único `(fornecedorCnpj, numeroNota)` decide a duplicidade, sem consulta prévia. Cinco lançamentos simultâneos da mesma nota resultam em um 201 e quatro 409.
+- **Pagar / cancelar:** `UPDATE ... WHERE status = PENDENTE` (`updateMany`). Dois pagamentos simultâneos da mesma conta: um 200 e um 409.
+- **Idempotency-Key** em `POST /api/contas-pagar` e nos `PATCH` de pagar e cancelar. É o que diferencia um *reenvio* (mesma chave: devolve a resposta original, mesmo protocolo) de uma *nota duplicada* (chave nova: 409).
+- O robô RPA, que lança pela tela, complementa isso do lado dele: diário local de lançamentos e conciliação pela lista quando a resposta se perde (veja o README do robô).
+
+Código: `backend/src/routes/contasPagar.routes.ts`; testes em `backend/tests/contasPagar.test.ts`.
+
 ## Repetição de transação
 
 `backend/src/lib/transacao.ts` executa transações interativas com `maxWait` de 5 s e `timeout` de 10 s e repete até 3 vezes quando o PostgreSQL desfaz a transação por deadlock (`40P01`), falha de serialização (`40001`) ou conflito de escrita (`P2034` no Prisma), com uma espera aleatória curta entre tentativas. É seguro porque nada da tentativa anterior foi gravado. Outros erros sobem na primeira vez.

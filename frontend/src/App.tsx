@@ -18,12 +18,14 @@ import {
   TriangleAlert,
   Menu,
   X,
+  Receipt,
 } from "lucide-react";
 
 import Clientes from "./pages/Clientes";
 import Produtos from "./pages/Produtos";
 import Estoque from "./pages/Estoque";
 import Vendas from "./pages/Vendas";
+import ContasPagar from "./pages/ContasPagar";
 
 
 type DashboardDados = {
@@ -75,6 +77,7 @@ const PAGINAS = [
   { id: "produtos", titulo: "Produtos", Icone: Package },
   { id: "estoque", titulo: "Estoque", Icone: Boxes },
   { id: "vendas", titulo: "Vendas", Icone: ShoppingCart },
+  { id: "contas-pagar", titulo: "Contas a Pagar", Icone: Receipt },
 ];
 
 // Devolve o token salvo só se ele ainda não expirou; um token vencido
@@ -408,6 +411,8 @@ useEffect(() => {
 
 {paginaAtual === "vendas" && <Vendas />}
 
+{paginaAtual === "contas-pagar" && <ContasPagar />}
+
 </main>
 
 </div>
@@ -460,7 +465,7 @@ return (
         {/* E-MAIL */}
         <div>
 
-          <label className="block text-slate-300 text-sm font-medium mb-2">
+          <label htmlFor="email" className="block text-slate-300 text-sm font-medium mb-2">
             E-mail
           </label>
 
@@ -472,6 +477,7 @@ return (
             />
 
             <input
+              id="email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -488,13 +494,14 @@ return (
         {/* SENHA */}
         <div>
 
-          <label className="block text-slate-300 text-sm font-medium mb-2">
+          <label htmlFor="senha" className="block text-slate-300 text-sm font-medium mb-2">
             Senha
           </label>
 
           <div className="relative">
 
             <input
+              id="senha"
               type={mostrarSenha ? "text" : "password"}
               value={senha}
               onChange={(e) => setSenha(e.target.value)}
@@ -525,7 +532,7 @@ return (
 
         {/* ERRO */}
         {erro && (
-          <div className="bg-red-950/60 border border-red-800 text-red-300 p-3 rounded-xl text-sm">
+          <div className="erro-login bg-red-950/60 border border-red-800 text-red-300 p-3 rounded-xl text-sm">
             {erro}
           </div>
         )}
@@ -533,6 +540,7 @@ return (
 
         {/* BOTÃO */}
         <button
+          id="entrar"
           type="submit"
           disabled={carregando}
           className="w-full bg-cyan-500 hover:bg-cyan-400 active:bg-cyan-600 disabled:opacity-50 text-slate-950 font-bold py-3.5 rounded-xl transition shadow-lg shadow-cyan-500/10"

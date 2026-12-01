@@ -78,6 +78,35 @@ GET  /api/pedidos/:id
 - A finalização baixa o estoque de todos os itens e registra as movimentações na mesma transação. Se algum produto não tiver saldo ou estiver desativado, nada muda.
 - Subtotal e total são calculados com `Decimal`.
 
+## Contas a pagar
+
+```http
+POST  /api/contas-pagar
+GET   /api/contas-pagar?status=PENDENTE
+PATCH /api/contas-pagar/:id/pagar
+PATCH /api/contas-pagar/:id/cancelar   (ADMIN)
+```
+
+Corpo do `POST`:
+
+```json
+{
+  "numeroNota": "1001",
+  "fornecedorCnpj": "00.000.000/0001-91",
+  "fornecedorNome": "BANCO DO BRASIL SA",
+  "valor": "1.234,56",
+  "vencimento": "2026-12-20",
+  "origem": "RPA"
+}
+```
+
+- `fornecedorCnpj` aceita com ou sem máscara e precisa ter dígitos verificadores válidos; `valor` aceita `1.234,56`, `1234.56` ou número; `vencimento` é `AAAA-MM-DD`; `origem` é `MANUAL` (padrão) ou `RPA`.
+- Dados inválidos: 400 com a lista de todos os problemas em `problemas`.
+- A mesma nota do mesmo fornecedor responde 409 ("Nota duplicada"), também com lançamentos simultâneos: quem decide é o índice único `(fornecedorCnpj, numeroNota)`.
+- A resposta traz `protocolo` no formato `CP-000001`.
+- Pagar ou cancelar só vale para contas `PENDENTE`; caso contrário, 409.
+- As três rotas de escrita aceitam `Idempotency-Key` (veja abaixo): um reenvio após timeout devolve a resposta original, sem lançar ou pagar de novo.
+
 ## Dashboard
 
 ```http
