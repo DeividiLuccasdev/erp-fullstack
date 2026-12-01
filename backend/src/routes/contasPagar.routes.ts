@@ -9,6 +9,8 @@ import type { RequestAutenticada } from "../middlewares/auth.js";
 import { prisma } from "../config/prisma.js";
 import { cnpjValido, somenteDigitos } from "../lib/cnpj.js";
 import { ErroHttp, responderErro } from "../lib/erros.js";
+import { enviarResposta, executarIdempotente } from "../lib/idempotencia.js";
+import type { Tx } from "../lib/transacao.js";
 
 const router = Router();
 
@@ -61,6 +63,8 @@ function comProtocolo<T extends { numero: number }>(conta: T) {
 // ========================================
 // LANÇAR CONTA A PAGAR
 // POST /api/contas-pagar
+// Aceita o cabeçalho Idempotency-Key: o robô RPA e a tela reenviam com a
+// mesma chave após timeout, e a conta não é lançada duas vezes
 // ========================================
 
 router.post("/", autenticarToken, async (req, res) => {
@@ -102,24 +106,30 @@ router.post("/", autenticarToken, async (req, res) => {
       });
     }
 
-    // Sem consultar antes: o índice único (CNPJ + nota) decide e responde
-    // 409, o que também vale para dois lançamentos simultâneos
-    const conta = await prisma.contaPagar.create({
-      data: {
-        numeroNota: nota,
-        fornecedorCnpj: cnpj,
-        fornecedorNome: nome,
-        valor: valorNormalizado!,
-        vencimento: dataVencimento!,
-        origem: origem ?? "MANUAL",
-        observacao: typeof observacao === "string" && observacao.trim()
-          ? observacao.trim()
-          : null,
-        usuarioId: (req as RequestAutenticada).usuario!.usuarioId,
-      },
+    const requisicao = req as RequestAutenticada;
+
+    const resposta = await executarIdempotente(requisicao, async (tx) => {
+      // Sem consultar antes: o índice único (CNPJ + nota) decide e responde
+      // 409, o que também vale para dois lançamentos simultâneos
+      const conta = await tx.contaPagar.create({
+        data: {
+          numeroNota: nota,
+          fornecedorCnpj: cnpj,
+          fornecedorNome: nome,
+          valor: valorNormalizado!,
+          vencimento: dataVencimento!,
+          origem: origem ?? "MANUAL",
+          observacao: typeof observacao === "string" && observacao.trim()
+            ? observacao.trim()
+            : null,
+          usuarioId: requisicao.usuario!.usuarioId,
+        },
+      });
+
+      return { status: 201, corpo: comProtocolo(conta) };
     });
 
-    return res.status(201).json(comProtocolo(conta));
+    return enviarResposta(res, resposta);
 
   } catch (erro) {
     return responderErro(res, erro, "Erro interno ao lançar conta a pagar.", {
@@ -161,12 +171,15 @@ router.get("/", autenticarToken, async (req, res) => {
 // MARCAR COMO PAGA / CANCELAR
 // PATCH /api/contas-pagar/:id/pagar
 // PATCH /api/contas-pagar/:id/cancelar (somente ADMIN)
+// Ambas aceitam Idempotency-Key: repetir o mesmo pagamento devolve a
+// resposta original (200) em vez de 409 "já está paga"
 // ========================================
 
-async function mudarStatus(id: string, novo: "PAGA" | "CANCELADA") {
+async function mudarStatus(tx: Tx, id: string, novo: "PAGA" | "CANCELADA") {
   // updateMany com filtro de status: só muda se ainda estiver PENDENTE,
-  // sem janela entre conferir e gravar
-  const resultado = await prisma.contaPagar.updateMany({
+  // sem janela entre conferir e gravar. Pagamentos simultâneos da mesma
+  // conta: a linha fica travada e só o primeiro encontra PENDENTE
+  const resultado = await tx.contaPagar.updateMany({
     where: { id, status: "PENDENTE" },
     data: novo === "PAGA"
       ? { status: "PAGA", pagaEm: new Date() }
@@ -174,7 +187,7 @@ async function mudarStatus(id: string, novo: "PAGA" | "CANCELADA") {
   });
 
   if (resultado.count === 0) {
-    const conta = await prisma.contaPagar.findUnique({ where: { id } });
+    const conta = await tx.contaPagar.findUnique({ where: { id } });
 
     if (!conta) {
       throw new ErroHttp(404, "Conta a pagar não encontrada.");
@@ -183,12 +196,18 @@ async function mudarStatus(id: string, novo: "PAGA" | "CANCELADA") {
     throw new ErroHttp(409, `Esta conta já está ${conta.status.toLowerCase()}.`);
   }
 
-  return comProtocolo(await prisma.contaPagar.findUniqueOrThrow({ where: { id } }));
+  return {
+    status: 200,
+    corpo: comProtocolo(await tx.contaPagar.findUniqueOrThrow({ where: { id } })),
+  };
 }
 
 router.patch("/:id/pagar", autenticarToken, async (req, res) => {
   try {
-    return res.status(200).json(await mudarStatus(String(req.params.id), "PAGA"));
+    const resposta = await executarIdempotente(req as RequestAutenticada, (tx) =>
+      mudarStatus(tx, String(req.params.id), "PAGA"));
+
+    return enviarResposta(res, resposta);
   } catch (erro) {
     return responderErro(res, erro, "Erro interno ao registrar pagamento.");
   }
@@ -200,7 +219,10 @@ router.patch(
   autorizarPerfil("ADMIN"),
   async (req, res) => {
     try {
-      return res.status(200).json(await mudarStatus(String(req.params.id), "CANCELADA"));
+      const resposta = await executarIdempotente(req as RequestAutenticada, (tx) =>
+        mudarStatus(tx, String(req.params.id), "CANCELADA"));
+
+      return enviarResposta(res, resposta);
     } catch (erro) {
       return responderErro(res, erro, "Erro interno ao cancelar conta a pagar.");
     }

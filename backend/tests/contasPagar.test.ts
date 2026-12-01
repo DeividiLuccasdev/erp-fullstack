@@ -147,3 +147,74 @@ describe("listagem e mudança de status", () => {
     expect(resposta.status).toBe(404);
   });
 });
+
+describe("Idempotency-Key", () => {
+  function postComChave(chave: string, corpo: object = conta) {
+    return request(app)
+      .post("/api/contas-pagar")
+      .set("Authorization", `Bearer ${token}`)
+      .set("Idempotency-Key", chave)
+      .send(corpo);
+  }
+
+  it("reenvio com a mesma chave devolve a resposta original sem lançar de novo", async () => {
+    const primeira = await postComChave("robo-1001");
+    const repetida = await postComChave("robo-1001");
+
+    expect(primeira.status).toBe(201);
+    expect(repetida.status).toBe(201);
+    expect(repetida.headers["idempotent-replayed"]).toBe("true");
+    expect(repetida.body.protocolo).toBe(primeira.body.protocolo);
+    expect(await prisma.contaPagar.count()).toBe(1);
+  });
+
+  it("mesma chave enviada várias vezes ao mesmo tempo lança uma vez só", async () => {
+    const respostas = await Promise.all(
+      Array.from({ length: 5 }, () => postComChave("robo-paralelo"))
+    );
+
+    expect(contarStatus(respostas)).toEqual({ 201: 5 });
+    expect(new Set(respostas.map((r) => r.body.protocolo)).size).toBe(1);
+    expect(await prisma.contaPagar.count()).toBe(1);
+  });
+
+  it("mesma chave com outro corpo responde 422", async () => {
+    await postComChave("robo-x");
+    const outra = await postComChave("robo-x", { ...conta, numeroNota: "9999" });
+
+    expect(outra.status).toBe(422);
+    expect(await prisma.contaPagar.count()).toBe(1);
+  });
+
+  it("chave nova para a mesma nota continua sendo duplicidade (409)", async () => {
+    await postComChave("a");
+    const duplicada = await postComChave("b");
+
+    expect(duplicada.status).toBe(409);
+  });
+
+  it("falha não grava a chave: corrigido, o mesmo envio pode ser refeito", async () => {
+    const invalida = await postComChave("robo-retry", { ...conta, valor: "0" });
+    expect(invalida.status).toBe(400);
+
+    const ok = await postComChave("robo-retry");
+    expect(ok.status).toBe(201);
+  });
+
+  it("pagamento repetido com a mesma chave devolve 200 em vez de 409", async () => {
+    const criada = await post(conta);
+    const rota = `/api/contas-pagar/${criada.body.id}/pagar`;
+    const pagar = () =>
+      request(app)
+        .patch(rota)
+        .set("Authorization", `Bearer ${token}`)
+        .set("Idempotency-Key", "pagar-1");
+
+    const primeira = await pagar();
+    const repetida = await pagar();
+
+    expect(primeira.status).toBe(200);
+    expect(repetida.status).toBe(200);
+    expect(repetida.headers["idempotent-replayed"]).toBe("true");
+  });
+});

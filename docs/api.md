@@ -105,6 +105,7 @@ Corpo do `POST`:
 - A mesma nota do mesmo fornecedor responde 409 ("Nota duplicada"), também com lançamentos simultâneos: quem decide é o índice único `(fornecedorCnpj, numeroNota)`.
 - A resposta traz `protocolo` no formato `CP-000001`.
 - Pagar ou cancelar só vale para contas `PENDENTE`; caso contrário, 409.
+- As três rotas de escrita aceitam `Idempotency-Key` (veja abaixo): um reenvio após timeout devolve a resposta original, sem lançar ou pagar de novo.
 
 ## Dashboard
 

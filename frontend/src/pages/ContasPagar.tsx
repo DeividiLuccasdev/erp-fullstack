@@ -1,4 +1,4 @@
-import { API_URL } from "../api";
+import { API_URL, criarChavesIdempotencia } from "../api";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
@@ -57,6 +57,10 @@ function ContasPagar() {
   const [valor, setValor] = useState("");
   const [vencimento, setVencimento] = useState("");
 
+  // Uma Idempotency-Key por lançamento/pagamento; reaproveitada se a mesma
+  // ação for reenviada sem resposta (duplo clique, queda de rede, erro 5xx)
+  const [chaves] = useState(criarChavesIdempotencia);
+
   const token = localStorage.getItem("token");
   const usuario = JSON.parse(localStorage.getItem("usuario") || "{}");
 
@@ -98,22 +102,26 @@ function ContasPagar() {
     setProtocolo("");
     setSalvando(true);
 
+    const corpo = JSON.stringify({
+      numeroNota,
+      fornecedorCnpj: cnpj,
+      fornecedorNome: fornecedor,
+      valor,
+      vencimento,
+    });
+
     try {
       const resposta = await fetch(`${API_URL}/api/contas-pagar`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
+          "Idempotency-Key": chaves.para(`lancar:${corpo}`),
         },
-        body: JSON.stringify({
-          numeroNota,
-          fornecedorCnpj: cnpj,
-          fornecedorNome: fornecedor,
-          valor,
-          vencimento,
-        }),
+        body: corpo,
       });
 
+      chaves.respondeu(resposta.status);
       const dados = await resposta.json();
 
       if (!resposta.ok) {
@@ -138,10 +146,22 @@ function ContasPagar() {
       return;
     }
 
-    const resposta = await fetch(`${API_URL}/api/contas-pagar/${conta.id}/${acao}`, {
-      method: "PATCH",
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    let resposta: Response;
+
+    try {
+      resposta = await fetch(`${API_URL}/api/contas-pagar/${conta.id}/${acao}`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Idempotency-Key": chaves.para(`${acao}:${conta.id}`),
+        },
+      });
+    } catch {
+      setErro("Não foi possível conectar ao servidor. Tente de novo.");
+      return;
+    }
+
+    chaves.respondeu(resposta.status);
 
     if (!resposta.ok) {
       const dados = await resposta.json().catch(() => ({}));
